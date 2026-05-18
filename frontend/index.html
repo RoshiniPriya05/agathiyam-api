@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Agathiyam — Tamil Tokenizer</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f8f7f4;
+    --surface: #ffffff;
+    --border: rgba(0,0,0,0.10);
+    --border-strong: rgba(0,0,0,0.20);
+    --text: #1a1a1a;
+    --muted: #6b6b6b;
+    --accent: #185FA5;
+    --accent-light: #E6F1FB;
+    --green: #0F6E56;
+    --green-light: #E1F5EE;
+    --amber: #854F0B;
+    --amber-light: #FAEEDA;
+    --red-light: #FCEBEB;
+    --red: #A32D2D;
+    --radius: 10px;
+    --radius-sm: 6px;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+
+  header {
+    background: var(--surface);
+    border-bottom: 0.5px solid var(--border);
+    padding: 0 2rem;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .logo { font-size: 17px; font-weight: 600; letter-spacing: -0.3px; }
+  .logo span { color: var(--accent); }
+  .version { font-size: 12px; color: var(--muted); background: var(--bg); padding: 2px 8px; border-radius: 20px; border: 0.5px solid var(--border); }
+
+  main { max-width: 860px; margin: 0 auto; padding: 2rem 1.5rem; }
+
+  .card {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .card-title { font-size: 13px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 12px; }
+
+  textarea {
+    width: 100%;
+    min-height: 110px;
+    border: 0.5px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    font-size: 17px;
+    font-family: inherit;
+    resize: vertical;
+    background: var(--bg);
+    color: var(--text);
+    outline: none;
+    transition: border-color .15s;
+  }
+  textarea:focus { border-color: var(--accent); background: var(--surface); }
+
+  .controls { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+
+  .toggle { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; }
+  .toggle input { accent-color: var(--accent); width: 15px; height: 15px; }
+
+  button.primary {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 9px 22px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: opacity .15s, transform .1s;
+  }
+  button.primary:hover { opacity: .88; }
+  button.primary:active { transform: scale(.98); }
+  button.primary:disabled { opacity: .45; cursor: default; }
+
+  button.secondary {
+    background: transparent;
+    color: var(--muted);
+    border: 0.5px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    padding: 9px 16px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  button.secondary:hover { background: var(--bg); }
+
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+  .stat { background: var(--bg); border-radius: var(--radius-sm); padding: 12px 14px; }
+  .stat-label { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .stat-value { font-size: 22px; font-weight: 500; }
+
+  .tokens-wrap { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+
+  .token {
+    border-radius: var(--radius-sm);
+    border: 0.5px solid var(--border);
+    padding: 6px 10px;
+    font-size: 14px;
+    cursor: pointer;
+    transition: border-color .1s;
+    position: relative;
+  }
+  .token:hover { border-color: var(--accent); }
+  .token.WORD { background: var(--surface); }
+  .token.NUM  { background: var(--amber-light); }
+  .token.PUNCT{ background: var(--bg); color: var(--muted); }
+  .token.UNK  { background: var(--red-light); }
+  .token.sandhi-yes::after {
+    content: "s";
+    font-size: 9px;
+    position: absolute;
+    top: 2px;
+    right: 3px;
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .token-surface { font-size: 16px; }
+  .token-morph { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+  .detail-panel {
+    background: var(--accent-light);
+    border: 0.5px solid var(--accent);
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+    font-size: 13px;
+    margin-top: 12px;
+    display: none;
+  }
+  .detail-panel.show { display: block; }
+  .detail-row { display: flex; gap: 8px; margin-bottom: 4px; }
+  .detail-key { color: var(--accent); font-weight: 500; min-width: 90px; }
+
+  .tag-pill {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 20px;
+    font-weight: 500;
+    display: inline-block;
+  }
+  .tag-WORD  { background: var(--green-light); color: var(--green); }
+  .tag-NUM   { background: var(--amber-light); color: var(--amber); }
+  .tag-PUNCT { background: var(--bg); color: var(--muted); border: 0.5px solid var(--border); }
+  .tag-UNK   { background: var(--red-light); color: var(--red); }
+
+  .empty-state { text-align: center; padding: 2.5rem 0; color: var(--muted); font-size: 14px; }
+
+  .error-msg { background: var(--red-light); color: var(--red); border-radius: var(--radius-sm); padding: 10px 14px; font-size: 13px; margin-top: 10px; display: none; }
+  .error-msg.show { display: block; }
+
+  .api-hint { font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .api-hint code { background: var(--bg); padding: 2px 6px; border-radius: 4px; font-size: 11px; border: 0.5px solid var(--border); }
+
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: spin .6s linear infinite; vertical-align: middle; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; font-size: 12px; }
+  .legend-item { display: flex; align-items: center; gap: 5px; color: var(--muted); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">அகத்தியம் <span>Agathiyam</span></div>
+  <span class="version">API v1.0.0</span>
+</header>
+
+<main>
+
+  <div class="card">
+    <div class="card-title">Input</div>
+    <textarea id="input" placeholder="Type or paste Tamil text here…&#10;&#10;Example: அவன் பள்ளிக்கு செல்கிறான்"></textarea>
+    <div class="controls">
+      <button class="primary" id="btn-tokenize" onclick="runTokenize()">Tokenize</button>
+      <button class="secondary" onclick="loadExample()">Load example</button>
+      <label class="toggle">
+        <input type="checkbox" id="sandhi" checked/>
+        Apply sandhi rules
+      </label>
+      <span id="char-count" style="font-size:12px;color:var(--muted);margin-left:auto;">0 / 5000</span>
+    </div>
+    <div class="error-msg" id="error"></div>
+    <p class="api-hint">API: <code>POST /tokenize</code> · <code>POST /tokenize/batch</code> · <code>GET /tokenize?text=…</code> · <a href="/docs" target="_blank" style="color:var(--accent);">Swagger docs ↗</a></p>
+  </div>
+
+  <div class="card" id="stats-card" style="display:none;">
+    <div class="card-title">Result stats</div>
+    <div class="stats-grid">
+      <div class="stat"><div class="stat-label">Words</div><div class="stat-value" id="s-words">—</div></div>
+      <div class="stat"><div class="stat-label">Tokens</div><div class="stat-value" id="s-tokens">—</div></div>
+      <div class="stat"><div class="stat-label">Unique</div><div class="stat-value" id="s-unique">—</div></div>
+      <div class="stat"><div class="stat-label">Sandhi hits</div><div class="stat-value" id="s-sandhi">—</div></div>
+      <div class="stat"><div class="stat-label">Latency</div><div class="stat-value" id="s-latency">—</div></div>
+    </div>
+  </div>
+
+  <div class="card" id="tokens-card">
+    <div class="card-title">Tokens <span id="token-count" style="font-weight:400;color:var(--muted);"></span></div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot" style="background:var(--green-light);border:0.5px solid var(--green);"></div> Word</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--amber-light);border:0.5px solid var(--amber);"></div> Number</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--red-light);border:0.5px solid var(--red);"></div> Unknown</div>
+      <div class="legend-item" style="font-size:11px;"><span style="color:var(--accent);font-weight:600;">s</span> = sandhi applied</div>
+    </div>
+    <div class="tokens-wrap" id="tokens-wrap">
+      <div class="empty-state">Enter Tamil text above and click Tokenize.</div>
+    </div>
+    <div class="detail-panel" id="detail"></div>
+  </div>
+
+</main>
+
+<script>
+const API = "";   // same origin
+
+const EXAMPLES = [
+  "அவன் பள்ளிக்கு செல்கிறான்",
+  "தமிழ் மொழி இந்தியாவின் பழமையான மொழிகளில் ஒன்று",
+  "இன்று மாலை மழை பெய்யும் என்று கணிக்கப்பட்டுள்ளது",
+];
+let exampleIdx = 0;
+let selectedToken = null;
+
+document.getElementById("input").addEventListener("input", function() {
+  document.getElementById("char-count").textContent = this.value.length + " / 5000";
+});
+
+function loadExample() {
+  document.getElementById("input").value = EXAMPLES[exampleIdx % EXAMPLES.length];
+  exampleIdx++;
+  document.getElementById("char-count").textContent = document.getElementById("input").value.length + " / 5000";
+}
+
+async function runTokenize() {
+  const text = document.getElementById("input").value.trim();
+  const sandhi = document.getElementById("sandhi").checked;
+  const btn = document.getElementById("btn-tokenize");
+  const err = document.getElementById("error");
+
+  if (!text) { showError("Please enter some Tamil text."); return; }
+  err.classList.remove("show");
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Tokenizing…';
+
+  try {
+    const res = await fetch(API + "/tokenize", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, apply_sandhi: sandhi }),
+    });
+
+    if (!res.ok) {
+      const d = await res.json();
+      throw new Error(d.detail || "API error " + res.status);
+    }
+
+    const data = await res.json();
+    renderResult(data);
+  } catch(e) {
+    showError(e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Tokenize";
+  }
+}
+
+function showError(msg) {
+  const el = document.getElementById("error");
+  el.textContent = msg;
+  el.classList.add("show");
+}
+
+function renderResult(data) {
+  document.getElementById("stats-card").style.display = "block";
+  document.getElementById("s-words").textContent   = data.word_count;
+  document.getElementById("s-tokens").textContent  = data.tokens.length;
+  document.getElementById("s-unique").textContent  = data.unique_tokens;
+  document.getElementById("s-sandhi").textContent  = data.sandhi_count;
+  document.getElementById("s-latency").textContent = data.elapsed_ms.toFixed(1) + " ms";
+  document.getElementById("token-count").textContent = "(" + data.tokens.length + ")";
+
+  const wrap = document.getElementById("tokens-wrap");
+  wrap.innerHTML = "";
+  selectedToken = null;
+  document.getElementById("detail").classList.remove("show");
+
+  data.tokens.forEach((tok, i) => {
+    const el = document.createElement("div");
+    el.className = "token " + tok.tag + (tok.sandhi ? " sandhi-yes" : "");
+    el.innerHTML =
+      '<div class="token-surface">' + esc(tok.surface) + '</div>' +
+      (tok.morphemes.length > 1
+        ? '<div class="token-morph">' + tok.morphemes.map(esc).join(" + ") + '</div>'
+        : '');
+    el.addEventListener("click", () => showDetail(tok, i));
+    wrap.appendChild(el);
+  });
+}
+
+function showDetail(tok, i) {
+  const panel = document.getElementById("detail");
+  panel.innerHTML =
+    '<div class="detail-row"><span class="detail-key">Surface</span>' + esc(tok.surface) + '</div>' +
+    '<div class="detail-row"><span class="detail-key">Tag</span><span class="tag-pill tag-' + tok.tag + '">' + tok.tag + '</span></div>' +
+    '<div class="detail-row"><span class="detail-key">Morphemes</span>' + tok.morphemes.map(esc).join(" + ") + '</div>' +
+    '<div class="detail-row"><span class="detail-key">Offset</span>' + tok.start + '–' + tok.end + '</div>' +
+    '<div class="detail-row"><span class="detail-key">Sandhi</span>' + (tok.sandhi ? "Yes" : "No") + '</div>';
+  panel.classList.add("show");
+}
+
+function esc(s) {
+  return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") runTokenize();
+});
+</script>
+</body>
+</html>
